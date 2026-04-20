@@ -1,0 +1,46 @@
+{
+  "entities": {
+    "Village": {
+      "title": "Village",
+      "description": "Rural village development data and indicators",
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string" },
+        "sub_district": { "type": "string" },
+        "lat": { "type": "number" },
+        "lng": { "type": "number" },
+        "cluster": { "type": "integer" },
+        "iks19": { "type": "number" },
+        "ike19": { "type": "number" },
+        "ikl19": { "type": "number" },
+        "idm19": { "type": "number" },
+        "iks20": { "type": "number" },
+        "ike20": { "type": "number" },
+        "ikl20": { "type": "number" },
+        "idm20": { "type": "number" },
+        "iks21": { "type": "number" },
+        "ike21": { "type": "number" },
+        "ikl21": { "type": "number" },
+        "idm21": { "type": "number" },
+        "iks22": { "type": "number" },
+        "ike22": { "type": "number" },
+        "ikl22": { "type": "number" },
+        "idm22": { "type": "number" },
+        "clinics": { "type": "integer" },
+        "markets": { "type": "integer" },
+        "schools": { "type": "integer" },
+        "electricity_coverage": { "type": "number" },
+        "area": { "type": "number" },
+        "population": { "type": "integer" }
+      },
+      "required": ["id", "name", "sub_district", "lat", "lng"]
+    }
+  },
+  "firestore": {
+    "villages": {
+      "schema": { "$ref": "#/entities/Village" },
+      "description": "Collection of all villages and their indicators"
+    }
+  }
+}

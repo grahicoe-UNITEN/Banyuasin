@@ -11,22 +11,63 @@ import {
   Info
 } from 'lucide-react';
 import { Village } from './types';
+import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { db } from './lib/firebase';
+import { seedVillages, testConnection } from './lib/seed';
 import { Dashboard } from './components/Dashboard';
 import { SpatialMap } from './components/SpatialMap';
 import { PrioritizationEngine } from './components/PrioritizationEngine';
+import { AuthButton } from './components/AuthButton';
 import { cn } from './lib/utils';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './lib/firebase';
 
 export default function App() {
   const [villages, setVillages] = useState<Village[]>([]);
   const [activeTab, setActiveTab] = useState<'dashboard' | 'map' | 'engine'>('dashboard');
   const [selectedVillage, setSelectedVillage] = useState<Village | null>(null);
   const [selectedYear, setSelectedYear] = useState<'19' | '20' | '21' | '22'>('22');
+  const [isAuthReady, setIsAuthReady] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<{ count: number; total: number; active: boolean } | null>(null);
 
   useEffect(() => {
-    fetch('/api/villages')
-      .then(res => res.json())
-      .then(data => setVillages(data));
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      setIsAuthReady(true);
+      if (user && user.email === 'gra.hicoe3@gmail.com') {
+        console.log("Admin detected.");
+      }
+    });
+
+    const q = query(collection(db, 'villages'), orderBy('name', 'asc'));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const data = snapshot.docs.map(doc => doc.data() as Village);
+      setVillages(data);
+    }, (error) => {
+      if (!error.message?.includes('permissions')) {
+        console.error("Firestore error:", error);
+      }
+    });
+
+    return () => {
+      unsubAuth();
+      unsubscribe();
+    };
   }, []);
+
+  const handleSync = async () => {
+    if (!auth.currentUser || auth.currentUser.email !== 'gra.hicoe3@gmail.com') return;
+    
+    setSyncStatus({ count: 0, total: 0, active: true });
+    try {
+      await seedVillages();
+      alert("Synchronization complete!");
+    } catch (err) {
+      console.error(err);
+      alert("Sync failed: Check console for details.");
+    } finally {
+      setSyncStatus(null);
+    }
+  };
 
   const idmKey = `idm${selectedYear}` as keyof Village;
   const iksKey = `iks${selectedYear}` as keyof Village;
@@ -49,6 +90,29 @@ export default function App() {
           </div>
           
           <div className="flex items-center gap-4">
+            {villages.length > 0 && (
+              <div className="flex flex-col items-end mr-2">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none">Database</span>
+                <span className="text-sm font-bold text-slate-600">{villages.length} Villages</span>
+              </div>
+            )}
+
+            {auth.currentUser?.email === 'gra.hicoe3@gmail.com' && (
+              <button
+                onClick={handleSync}
+                disabled={syncStatus?.active}
+                className={cn(
+                  "flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold transition-all border",
+                  syncStatus?.active
+                    ? "bg-slate-50 text-slate-400 border-slate-200"
+                    : "bg-indigo-50 text-indigo-600 border-indigo-100 hover:bg-indigo-100"
+                )}
+              >
+                <Database className={cn("w-4 h-4", syncStatus?.active && "animate-spin")} />
+                {syncStatus?.active ? "Syncing..." : "Sync Database"}
+              </button>
+            )}
+
             <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
               {(['19', '20', '21', '22'] as const).map((y) => (
                 <button
@@ -89,10 +153,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button className="p-2 text-slate-400 hover:text-slate-600 transition-colors">
-              <Settings className="w-5 h-5" />
-            </button>
-            <div className="w-8 h-8 rounded-full bg-slate-200 border border-slate-300" />
+            <AuthButton />
           </div>
         </div>
       </header>

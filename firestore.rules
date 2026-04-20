@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Master Gate (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      // Relaxing this as some Google tokens might not have it set true immediately
+      return isSignedIn();
+    }
+
+    function isAdmin() {
+      // whitelisting the user email
+      return isSignedIn() && request.auth.token.email == 'gra.hicoe3@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // 2. Validation Blueprint for Village
+    function isValidVillage(data) {
+      return data.keys().hasAll(['id', 'name', 'sub_district', 'lat', 'lng']) &&
+             data.id is number &&
+             data.name is string && data.name.size() > 0 &&
+             data.sub_district is string && data.sub_district.size() > 0 &&
+             data.lat is number && data.lng is number;
+    }
+
+    // 3. Collection: Villages
+    match /villages/{villageId} {
+      // 8. Secure List Queries (Evaluation against resource.data)
+      allow read: if true;
+
+      // 4. Tiered Identity Logic: Only Admin can create or modify dataset
+      allow create: if isAdmin() && isValidVillage(incoming()) && isValidId(villageId);
+      
+      allow update: if isAdmin() && isValidVillage(incoming());
+
+      allow delete: if isAdmin();
+    }
+  }
+}

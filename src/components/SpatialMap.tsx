@@ -11,7 +11,10 @@ import {
   Zap,
   Info,
   Maximize2,
-  Minimize2
+  Minimize2,
+  Briefcase,
+  LayoutGrid,
+  Store,
 } from 'lucide-react';
 
 interface MapProps {
@@ -20,24 +23,21 @@ interface MapProps {
   onSelectVillage: (village: Village | null) => void;
 }
 
-// Helper to get color based on VDI
-const getVDIColor = (vdi: number) => {
-  if (vdi >= 0.8) return '#10b981'; // Self-Sustained (Green)
-  if (vdi >= 0.7) return '#3b82f6'; // Advanced (Blue)
-  if (vdi >= 0.6) return '#f59e0b'; // Developing (Yellow)
-  return '#ef4444'; // Backward (Red)
-};
-
-const getVDIStatus = (vdi: number) => {
-  if (vdi >= 0.8) return 'Self-Sustained';
-  if (vdi >= 0.7) return 'Advanced';
-  if (vdi >= 0.6) return 'Developing';
-  return 'Backward';
+// Helper to get color based on Status
+const getStatusColor = (status: string) => {
+  const s = status?.toUpperCase() || '';
+  if (s === 'MANDIRI' || s === 'SELF-SUSTAINED') return '#10b981'; // Green
+  if (s === 'MAJU' || s === 'DEVELOPED') return '#3b82f6'; // Blue
+  if (s === 'BERKEMBANG' || s === 'DEVELOPING') return '#f59e0b'; // Yellow
+  if (s === 'TERTINGGAL' || s === 'BACKWARD') return '#f97316'; // Orange
+  if (s === 'SANGAT TERTINGGAL' || s === 'VERY BACKWARD') return '#ef4444'; // Red
+  return '#94a3b8'; // Grey
 };
 
 export const SpatialMap: React.FC<MapProps> = ({ villages, year, onSelectVillage }) => {
   const [selectedVillage, setSelectedVillage] = useState<Village | null>(null);
   const idmKey = `idm${year}` as keyof Village;
+  const statusKey = `status${year}` as keyof Village;
 
   const handleVillageClick = (v: Village) => {
     setSelectedVillage(v);
@@ -64,7 +64,7 @@ export const SpatialMap: React.FC<MapProps> = ({ villages, year, onSelectVillage
               center={[v.lat, v.lng]}
               radius={8}
               pathOptions={{
-                fillColor: getVDIColor(v[idmKey] as number),
+                fillColor: getStatusColor(v[statusKey] as string),
                 fillOpacity: 0.8,
                 color: '#fff',
                 weight: 2,
@@ -91,23 +91,27 @@ export const SpatialMap: React.FC<MapProps> = ({ villages, year, onSelectVillage
 
         {/* Legend Overlay */}
         <div className="absolute top-4 right-4 z-[1000] bg-white/90 backdrop-blur p-3 rounded-xl border border-slate-200 shadow-lg text-xs">
-          <h4 className="font-bold mb-2 text-slate-800 uppercase tracking-wider text-[10px]">VDI Status (20{year})</h4>
+          <h4 className="font-bold mb-2 text-slate-800 uppercase tracking-wider text-[10px]">Indeks Desa Membangun (20{year})</h4>
           <div className="space-y-1.5">
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-[#10b981]"></div>
-              <span className="text-slate-600">Self-Sustained (≥0.8)</span>
+              <span className="text-slate-600">MANDIRI</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-[#3b82f6]"></div>
-              <span className="text-slate-600">Advanced (0.7-0.8)</span>
+              <span className="text-slate-600">MAJU</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-[#f59e0b]"></div>
-              <span className="text-slate-600">Developing (0.6-0.7)</span>
+              <span className="text-slate-600">BERKEMBANG</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="w-3 h-3 rounded-full bg-[#f97316]"></div>
+              <span className="text-slate-600">TERTINGGAL</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-[#ef4444]"></div>
-              <span className="text-slate-600">Backward (&lt;0.6)</span>
+              <span className="text-slate-600">SANGAT TERTINGGAL</span>
             </div>
           </div>
         </div>
@@ -128,8 +132,15 @@ export const SpatialMap: React.FC<MapProps> = ({ villages, year, onSelectVillage
               <div>
                 <h2 className="text-xl font-bold text-slate-900">{selectedVillage.name}</h2>
                 <p className="text-sm text-slate-500">{selectedVillage.sub_district} Sub-district</p>
-                <div className="mt-2 inline-flex items-center px-2 py-1 rounded-md bg-indigo-50 text-indigo-700 text-[10px] font-bold uppercase border border-indigo-100">
-                  {getVDIStatus(selectedVillage[idmKey] as number)} Status
+                <div 
+                  className="mt-2 inline-flex items-center px-2 py-1 rounded-md text-[10px] font-bold uppercase border"
+                  style={{ 
+                    backgroundColor: `${getStatusColor(selectedVillage[statusKey] as string)}15`,
+                    color: getStatusColor(selectedVillage[statusKey] as string),
+                    borderColor: `${getStatusColor(selectedVillage[statusKey] as string)}30`
+                  }}
+                >
+                  {selectedVillage[statusKey] as string}
                 </div>
               </div>
 
@@ -155,28 +166,28 @@ export const SpatialMap: React.FC<MapProps> = ({ villages, year, onSelectVillage
                 
                 <div className="space-y-2">
                   <ServiceItem 
-                    icon={<Hospital className="w-3 h-3" />} 
-                    label="Health Clinics" 
-                    value={selectedVillage.clinics} 
+                    icon={<Briefcase className="w-3 h-3" />} 
+                    label="IKM" 
+                    value={selectedVillage.ikm} 
                     unit="units"
                   />
                   <ServiceItem 
-                    icon={<ShoppingBag className="w-3 h-3" />} 
-                    label="Local Markets" 
+                    icon={<LayoutGrid className="w-3 h-3" />} 
+                    label="UKM" 
+                    value={selectedVillage.ukm} 
+                    unit="units"
+                  />
+                  <ServiceItem 
+                    icon={<Store className="w-3 h-3" />} 
+                    label="Pasar" 
                     value={selectedVillage.markets} 
                     unit="units"
                   />
                   <ServiceItem 
-                    icon={<School className="w-3 h-3" />} 
-                    label="Schools" 
-                    value={selectedVillage.schools} 
+                    icon={<Users className="w-3 h-3" />} 
+                    label="Koperasi" 
+                    value={selectedVillage.koperasi} 
                     unit="units"
-                  />
-                  <ServiceItem 
-                    icon={<Zap className="w-3 h-3" />} 
-                    label="Electricity" 
-                    value={(selectedVillage.electricity_coverage * 100).toFixed(1)} 
-                    unit="%"
                   />
                 </div>
               </div>

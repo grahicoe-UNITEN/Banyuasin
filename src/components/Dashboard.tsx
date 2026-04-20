@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import * as d3 from 'd3';
 import {
   BarChart,
@@ -28,7 +28,11 @@ import {
   GraduationCap, 
   Zap,
   Info,
-  ChevronRight
+  ChevronRight,
+  Store,
+  Users,
+  Briefcase,
+  LayoutGrid
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '../lib/utils';
@@ -38,34 +42,36 @@ interface DashboardProps {
   year: '19' | '20' | '21' | '22';
 }
 
-type VDIStatus = 'Very Backward' | 'Backward' | 'Developing' | 'Developed' | 'Self-Sustained';
+type VDIStatus = 'Very Backward' | 'Backward' | 'Developing' | 'Developed' | 'Self-Sustained' | 'SANGAT TERTINGGAL' | 'TERTINGGAL' | 'BERKEMBANG' | 'MAJU' | 'MANDIRI';
 
-const getVDIStatus = (vdi: number): VDIStatus => {
-  if (vdi <= 0.491) return 'Very Backward';
-  if (vdi <= 0.593) return 'Backward';
-  if (vdi <= 0.707) return 'Developing';
-  if (vdi <= 0.815) return 'Developed';
-  return 'Self-Sustained';
-};
-
-const STATUS_COLORS: Record<VDIStatus, string> = {
+const STATUS_COLORS: Record<string, string> = {
   'Very Backward': '#ef4444',
   'Backward': '#f97316',
   'Developing': '#eab308',
   'Developed': '#84cc16',
-  'Self-Sustained': '#22c55e'
+  'Self-Sustained': '#22c55e',
+  'SANGAT TERTINGGAL': '#ef4444',
+  'TERTINGGAL': '#f97316',
+  'BERKEMBANG': '#eab308',
+  'MAJU': '#84cc16',
+  'MANDIRI': '#22c55e'
 };
 
-export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
-  const [selectedSubDistrict, setSelectedSubDistrict] = useState<string>('Rambutan');
-  const [selectedVillageId, setSelectedVillageId] = useState<number | null>(null);
+const getStatusColor = (status: string) => STATUS_COLORS[status.toUpperCase()] || '#cbd5e1';
 
+export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
   const subDistricts = useMemo(() => 
-    Array.from(new Set(villages.map(v => v.sub_district))).sort()
+    ['All', ...Array.from(new Set(villages.map(v => v.sub_district))).sort()]
   , [villages]);
 
+  const [selectedSubDistrict, setSelectedSubDistrict] = useState<string>('All');
+
+  const [selectedVillageId, setSelectedVillageId] = useState<number | null>(null);
+
   const filteredVillages = useMemo(() => 
-    villages.filter(v => v.sub_district === selectedSubDistrict)
+    selectedSubDistrict === 'All' 
+      ? villages 
+      : villages.filter(v => v.sub_district === selectedSubDistrict)
   , [villages, selectedSubDistrict]);
 
   const selectedVillage = useMemo(() => 
@@ -75,16 +81,21 @@ export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
   // Multi-year status distribution for selected sub-district
   const statusDistribution = useMemo(() => {
     const years = ['19', '20', '21', '22'] as const;
-    const statuses: VDIStatus[] = ['Very Backward', 'Backward', 'Developing', 'Developed', 'Self-Sustained'];
+    const statuses = ['SANGAT TERTINGGAL', 'TERTINGGAL', 'BERKEMBANG', 'MAJU', 'MANDIRI'];
     
     return years.map(y => {
       const counts: any = { year: `20${y}` };
       statuses.forEach(s => counts[s] = 0);
       
       filteredVillages.forEach(v => {
-        const vdi = v[`idm${y}` as keyof Village] as number;
-        const status = getVDIStatus(vdi);
-        counts[status]++;
+        const status = (v[`status${y}` as keyof Village] as string || '').toUpperCase();
+        if (statuses.includes(status)) {
+          counts[status]++;
+        } else if (status === 'VERY BACKWARD') counts['SANGAT TERTINGGAL']++;
+        else if (status === 'BACKWARD') counts['TERTINGGAL']++;
+        else if (status === 'DEVELOPING') counts['BERKEMBANG']++;
+        else if (status === 'DEVELOPED') counts['MAJU']++;
+        else if (status === 'SELF-SUSTAINED') counts['MANDIRI']++;
       });
       
       return counts;
@@ -105,6 +116,26 @@ export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
       { subject: 'Social (IKS)', A: selectedVillage[iksKey] as number, fullMark: 1 },
     ];
   }, [selectedVillage, year]);
+
+  const clusterDiagnosis = useMemo(() => {
+    if (!selectedVillage) return null;
+    
+    const peerVillages = villages.filter(v => v.kmeans_cluster === selectedVillage.kmeans_cluster);
+    if (peerVillages.length <= 1) return "Insufficient cluster data for comparative diagnosis.";
+
+    const avgVdi = peerVillages.reduce((sum, v) => sum + v.idm22, 0) / peerVillages.length;
+    const avgIkm = peerVillages.reduce((sum, v) => sum + v.ikm, 0) / peerVillages.length;
+    const avgUkm = peerVillages.reduce((sum, v) => sum + v.ukm, 0) / peerVillages.length;
+
+    const diff = selectedVillage.idm22 - avgVdi;
+    const status = diff >= 0 ? "outperforming" : "underperforming";
+    
+    let advice = "";
+    if (selectedVillage.ikm < avgIkm) advice += " Potential to expand Industrial SMEs (IKM).";
+    if (selectedVillage.markets === 0) advice += " Establishing local markets could boost economic resilience.";
+
+    return `By K-means Clustering (K=${selectedVillage.kmeans_cluster}), this village is ${status} its peers by ${(Math.abs(diff) * 100).toFixed(1)}% in VDI.${advice}`;
+  }, [selectedVillage, villages]);
 
   return (
     <div className="space-y-6">
@@ -153,11 +184,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
                     contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
                   />
                   <Legend iconType="circle" wrapperStyle={{ fontSize: '10px', paddingTop: '10px' }} />
-                  <Bar dataKey="Very Backward" stackId="a" fill={STATUS_COLORS['Very Backward']} radius={[0, 0, 0, 0]} />
-                  <Bar dataKey="Backward" stackId="a" fill={STATUS_COLORS['Backward']} />
-                  <Bar dataKey="Developing" stackId="a" fill={STATUS_COLORS['Developing']} />
-                  <Bar dataKey="Developed" stackId="a" fill={STATUS_COLORS['Developed']} />
-                  <Bar dataKey="Self-Sustained" stackId="a" fill={STATUS_COLORS['Self-Sustained']} radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="SANGAT TERTINGGAL" stackId="a" fill={STATUS_COLORS['SANGAT TERTINGGAL']} radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="TERTINGGAL" stackId="a" fill={STATUS_COLORS['TERTINGGAL']} />
+                  <Bar dataKey="BERKEMBANG" stackId="a" fill={STATUS_COLORS['BERKEMBANG']} />
+                  <Bar dataKey="MAJU" stackId="a" fill={STATUS_COLORS['MAJU']} />
+                  <Bar dataKey="MANDIRI" stackId="a" fill={STATUS_COLORS['MANDIRI']} radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -174,7 +205,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
             <div className="max-h-[400px] overflow-y-auto divide-y divide-slate-50">
               {filteredVillages.map(v => {
                 const vdi = v[`idm${year}` as keyof Village] as number;
-                const status = getVDIStatus(vdi);
+                const status = (v[`status${year}` as keyof Village] as string) || 'UNKNOWN';
                 return (
                   <button
                     key={v.id}
@@ -187,7 +218,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
                     <div>
                       <div className="font-semibold text-slate-900 text-sm">{v.name}</div>
                       <div className="flex items-center gap-2 mt-1">
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: STATUS_COLORS[status] }} />
+                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: getStatusColor(status) }} />
                         <span className="text-[10px] font-bold text-slate-400 uppercase">{status}</span>
                       </div>
                     </div>
@@ -260,37 +291,41 @@ export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
                     </h3>
                     <div className="grid grid-cols-2 gap-4">
                       <InfoCard 
-                        icon={<Activity className="w-4 h-4 text-rose-500" />} 
-                        label="Clinics" 
-                        value={selectedVillage.clinics} 
-                        subLabel="Health Facilities"
+                        icon={<Briefcase className="w-4 h-4 text-indigo-500" />} 
+                        label="IKM" 
+                        value={selectedVillage.ikm} 
+                        subLabel="Industrial SMEs"
                       />
                       <InfoCard 
-                        icon={<ShoppingBag className="w-4 h-4 text-amber-500" />} 
-                        label="Markets" 
+                        icon={<LayoutGrid className="w-4 h-4 text-emerald-500" />} 
+                        label="UKM" 
+                        value={selectedVillage.ukm} 
+                        subLabel="Commercial SMEs"
+                      />
+                      <InfoCard 
+                        icon={<Store className="w-4 h-4 text-amber-500" />} 
+                        label="Pasar" 
                         value={selectedVillage.markets} 
-                        subLabel="Economic Hubs"
+                        subLabel="Public Markets"
                       />
                       <InfoCard 
-                        icon={<GraduationCap className="w-4 h-4 text-indigo-500" />} 
-                        label="Schools" 
-                        value={selectedVillage.schools} 
-                        subLabel="Educational Centers"
-                      />
-                      <InfoCard 
-                        icon={<Zap className="w-4 h-4 text-yellow-500" />} 
-                        label="Electricity" 
-                        value={`${(selectedVillage.electricity_coverage * 100).toFixed(0)}%`} 
-                        subLabel="Grid Coverage"
+                        icon={<Users className="w-4 h-4 text-blue-500" />} 
+                        label="Koperasi" 
+                        value={selectedVillage.koperasi} 
+                        subLabel="Cooperatives"
                       />
                     </div>
 
                     <div className="mt-8 p-4 bg-slate-50 rounded-2xl border border-slate-100">
-                      <div className="text-[10px] font-bold text-slate-400 uppercase mb-2 tracking-widest">Expert System Diagnosis</div>
-                      <p className="text-sm text-slate-600 leading-relaxed italic">
-                        "Village {selectedVillage.name} is classified in Cluster {selectedVillage.cluster}. 
-                        {selectedVillage.clinics === 0 ? " Critical shortage of health facilities detected." : ""} 
-                        {selectedVillage.electricity_coverage < 0.9 ? " Power grid expansion recommended." : " Basic infrastructure meets minimum standards."}"
+                      <div className="flex items-center justify-between mb-2">
+                        <div className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Similarity Logic Diagnosis</div>
+                        <div className="flex gap-2 text-[8px] font-bold">
+                          <span className="px-2 py-0.5 bg-indigo-100 text-indigo-600 rounded-full">K-Means: {selectedVillage.kmeans_cluster}</span>
+                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-600 rounded-full">K-Median: {selectedVillage.kmedian_cluster}</span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed italic">
+                        "{clusterDiagnosis}"
                       </p>
                     </div>
                   </div>
@@ -302,12 +337,12 @@ export const Dashboard: React.FC<DashboardProps> = ({ villages, year }) => {
                   <div className="flex items-center justify-between gap-4">
                     {['19', '20', '21', '22'].map(y => {
                       const vdi = selectedVillage[`idm${y}` as keyof Village] as number;
-                      const status = getVDIStatus(vdi);
+                      const status = (selectedVillage[`status${y}` as keyof Village] as string) || 'UNKNOWN';
                       return (
                         <div key={y} className="flex-1 text-center p-3 rounded-xl bg-slate-50 border border-slate-100">
                           <div className="text-[10px] font-bold text-slate-400 uppercase mb-1">20{y}</div>
                           <div className="text-sm font-bold text-slate-900 mb-1">{vdi.toFixed(3)}</div>
-                          <div className="w-2 h-2 rounded-full mx-auto" style={{ backgroundColor: STATUS_COLORS[status] }} title={status} />
+                          <div className="w-2 h-2 rounded-full mx-auto" style={{ backgroundColor: getStatusColor(status) }} title={status} />
                         </div>
                       );
                     })}
